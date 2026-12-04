@@ -116,8 +116,9 @@
   function render() {
     shelvesEl.textContent = '';
     const list = books.slice().sort((a, b) => a.added - b.added);
+    if (filter === 'wish') { renderWishboard(list.filter(b => b.status === 'wish')); updateStats(); return; }
     const want = list.filter(b => b.status === 'want');
-    const rest = list.filter(b => b.status !== 'want');
+    const rest = list.filter(b => b.status !== 'want' && b.status !== 'wish');
 
     const showWant = filter === 'all' || filter === 'want';
     const shelfBooks = rest.filter(b => filter === 'all' || b.status === filter);
@@ -155,7 +156,7 @@
       shelvesEl.appendChild(wrap);
     });
 
-    if (!books.length) {
+    if (!books.some(b => b.status !== 'wish')) {
       const e = h('div', 'empty');
       e.appendChild(h('p', 'big', 'Dusty in here.'));
       e.appendChild(h('p', '', 'Tap the + to put your first book on the shelf.'));
@@ -166,11 +167,79 @@
     updateStats();
   }
 
+  /* ---------- wishlist ---------- */
+  function normalizeUrl(raw) {
+    raw = (raw || '').trim();
+    if (!raw) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) raw = 'https://' + raw;
+    try {
+      const u = new URL(raw);
+      return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
+    } catch (e) { return null; }
+  }
+  function shopName(link) {
+    try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+  }
+
+  function makeWishCard(b) {
+    const L = look(b);
+    const card = h('div', 'wish');
+    card.style.setProperty('--tilt', ((rnd(b.id, 7) - .5) * 3).toFixed(2) + 'deg');
+    card.appendChild(h('i', 'pin'));
+
+    const top = h('button', 'wish-top');
+    top.type = 'button';
+    const th = h('div', 'wthumb');
+    th.style.background = L.bg; th.style.color = L.fg;
+    if (b.cover) {
+      const im = new Image(); im.alt = ''; im.src = b.cover;
+      im.onerror = () => im.remove();
+      th.appendChild(im);
+    }
+    th.appendChild(h('span', '', b.title.slice(0, 18)));
+    const tx = h('div', 'wtext');
+    tx.appendChild(h('strong', '', b.title));
+    tx.appendChild(h('span', '', b.author || 'Unknown author'));
+    if (b.price) tx.appendChild(h('em', 'price', b.price));
+    top.append(th, tx);
+    top.addEventListener('click', () => openDetail(b, false));
+    card.appendChild(top);
+
+    if (b.link) {
+      const a = h('a', 'buy', 'Buy \u00b7 ' + shopName(b.link));
+      a.href = b.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      card.appendChild(a);
+    } else {
+      const bt = h('button', 'buy nolink', '+ Add buy link');
+      bt.type = 'button';
+      bt.addEventListener('click', () => openDetail(b, false));
+      card.appendChild(bt);
+    }
+    return card;
+  }
+
+  function renderWishboard(list) {
+    const board = h('div', 'board');
+    board.appendChild(h('div', 'shelf-label', 'Wishlist \u00b7 books I want to buy'));
+    if (!list.length) {
+      const e = h('div', 'empty');
+      e.appendChild(h('p', 'big', 'Nothing on the wishlist.'));
+      e.appendChild(h('p', '', 'Tap + and choose Wishlist to save a book you want, with a link to buy it.'));
+      board.appendChild(e);
+    }
+    list.forEach(b => board.appendChild(makeWishCard(b)));
+    shelvesEl.appendChild(board);
+  }
+
   function updateStats() {
     const done = books.filter(b => b.status === 'done').length;
     const reading = books.filter(b => b.status === 'reading').length;
     const want = books.filter(b => b.status === 'want').length;
-    $('#stats').textContent = `${books.length} books · ${done} finished · ${reading} reading · ${want} to read`;
+    const wish = books.filter(b => b.status === 'wish').length;
+    const own = books.length - wish;
+    $('#stats').textContent = `${own} books · ${done} finished · ${reading} reading · ${want} to read · ${wish} on wishlist`;
+    const wb = document.querySelector('#filters [data-f="wish"]');
+    if (wb) wb.textContent = wish ? `Wishlist (${wish})` : 'Wishlist';
   }
 
   /* ---------- sheets ---------- */
@@ -240,8 +309,20 @@
   function setSeg(status) {
     document.querySelectorAll('#d-status button').forEach(b => b.classList.toggle('on', b.dataset.s === status));
   }
+  function syncWishFields() {
+    const w = current.status === 'wish';
+    $('#wish-fields').hidden = !w;
+    $('#d-got').hidden = !w || currentIsNew;
+    $('.stars').hidden = w;
+  }
   document.querySelectorAll('#d-status button').forEach(b =>
-    b.addEventListener('click', () => { current.status = b.dataset.s; setSeg(current.status); }));
+    b.addEventListener('click', () => { current.status = b.dataset.s; setSeg(current.status); syncWishFields(); }));
+  let gotIt = false;
+  $('#d-got').addEventListener('click', () => {
+    current.status = 'want'; setSeg('want'); syncWishFields();
+    gotIt = true;
+    $('#d-save').click();
+  });
 
   function openDetail(b, isNew) {
     current = Object.assign({}, b);
@@ -250,6 +331,9 @@
     $('#d-author').value = current.author || '';
     $('#d-pages').value = current.pages || '';
     $('#d-notes').value = current.notes || '';
+    $('#d-link').value = current.link || '';
+    $('#d-price').value = current.price || '';
+    syncWishFields();
     $('#d-delete').textContent = isNew ? 'Cancel' : 'Remove';
     setSeg(current.status);
     renderStars(current.rating || 0);
@@ -262,12 +346,17 @@
     current.author = $('#d-author').value.trim();
     current.pages = parseInt($('#d-pages').value, 10) || 0;
     current.notes = $('#d-notes').value;
+    current.price = $('#d-price').value.trim();
+    const link = normalizeUrl($('#d-link').value);
+    if (link === null) { toast('That link does not look right'); return; }
+    current.link = link;
     await DB.put(current);
     const i = books.findIndex(x => x.id === current.id);
     if (i >= 0) books[i] = current; else books.push(current);
     closeSheet($('#sheet-book'));
     render();
-    toast(currentIsNew ? 'On the shelf!' : 'Saved');
+    toast(current.status === 'wish' ? 'Added to wishlist' : (currentIsNew || gotIt) ? 'On the shelf!' : 'Saved');
+    gotIt = false;
   });
 
   $('#d-delete').addEventListener('click', async () => {
@@ -281,12 +370,19 @@
   });
 
   /* ---------- add flow ---------- */
+  let addMode = 'own';
+  function setAddMode(m) {
+    addMode = m;
+    document.querySelectorAll('#add-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  }
+  $('#add-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setAddMode(b.dataset.m); });
+
   function newBook(data) {
     return {
       id: uid(),
       title: data.title || '', author: data.author || '', pages: data.pages || 0,
       isbn: data.isbn || '', cover: data.cover || '',
-      status: 'want', rating: 0, notes: '', added: Date.now()
+      status: addMode === 'wish' ? 'wish' : 'want', rating: 0, notes: '', link: '', price: '', added: Date.now()
     };
   }
 
@@ -364,6 +460,7 @@
   /* ---------- main buttons ---------- */
   $('#btn-add').addEventListener('click', () => {
     $('#q').value = ''; $('#results').textContent = ''; $('#add-msg').textContent = '';
+    setAddMode(filter === 'wish' ? 'wish' : 'own');
     openSheet('#sheet-add');
   });
   $('#btn-menu').addEventListener('click', () => { updateStats(); openSheet('#sheet-menu'); });
@@ -372,6 +469,7 @@
     const b = e.target.closest('button'); if (!b) return;
     filter = b.dataset.f;
     document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x === b));
+    b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     render();
   });
 

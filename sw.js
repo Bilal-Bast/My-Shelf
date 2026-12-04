@@ -1,4 +1,4 @@
-const CACHE = 'myshelf-v1';
+const CACHE = 'myshelf-v2';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/api.js', 'js/scan.js',
   'lib/zxing.min.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'

@@ -28,6 +28,7 @@
   <button data-f="reading">Reading</button>
   <button data-f="want">To read</button>
   <button data-f="done">Finished</button>
+  <button data-f="wish">Wishlist</button>
 </nav>
 
 <main id="shelves" class="case"></main>
@@ -39,6 +40,10 @@
   <div class="sheet-body">
     <div class="grab"></div>
     <h2>Add a book</h2>
+    <div class="seg mini" id="add-mode">
+      <button data-m="own" class="on">I own it</button>
+      <button data-m="wish">Wishlist</button>
+    </div>
     <div class="search-row">
       <input id="q" type="search" placeholder="Title, author or ISBN" autocomplete="off" enterkeyhint="search">
       <button id="btn-scan" class="btn" aria-label="Scan barcode">&#128247; Scan</button>
@@ -72,6 +77,13 @@
       <button data-s="want">To read</button>
       <button data-s="reading">Reading</button>
       <button data-s="done">Finished</button>
+      <button data-s="wish">Wishlist</button>
+    </div>
+
+    <div id="wish-fields" hidden>
+      <input id="d-link" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="Buy link (paste the shop page)">
+      <input id="d-price" placeholder="Price (optional)">
+      <button class="btn primary" id="d-got" type="button" hidden>I got it! Move to my shelf</button>
     </div>
 
     <div class="stars" id="d-stars" aria-label="Rating"></div>
